@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>星际相册 · 太阳系</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:"Microsoft YaHei",sans-serif;color:#fff}
+canvas{display:block}
+#css{position:fixed!important;top:0;left:0;pointer-events:none}
+.title{position:fixed;top:28px;left:36px;z-index:5;pointer-events:none}
+.title h1{font-size:34px;letter-spacing:6px;background:linear-gradient(90deg,#4fc3ff,#b388ff,#ff6ec7);-webkit-background-clip:text;color:transparent}
+.title p{margin-top:6px;color:#8ab;letter-spacing:3px;font-size:13px}
+#info{position:fixed;bottom:30px;left:36px;z-index:5;padding:12px 20px;border:1px solid rgba(79,195,255,.4);border-radius:10px;background:rgba(0,20,40,.5);backdrop-filter:blur(8px);font-size:14px;line-height:1.7;min-width:230px}
+#info b{color:#4fc3ff;font-size:16px}
+.btns{position:fixed;top:30px;right:36px;z-index:5;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+.btns button{padding:10px 18px;border:1px solid #4fc3ff;background:rgba(0,30,60,.6);color:#fff;border-radius:30px;cursor:pointer;font-size:13px;letter-spacing:2px;transition:.3s}
+.btns button:hover,.btns button.on{background:#4fc3ff;color:#000;box-shadow:0 0 25px #4fc3ff}
+.btns button.pink{border-color:#ff6ec7}.btns button.pink:hover{background:#ff6ec7;box-shadow:0 0 25px #ff6ec7}
+.plabel{pointer-events:auto;cursor:pointer;font-size:13px;letter-spacing:2px;padding:3px 10px;border-radius:12px;background:rgba(0,20,40,.55);border:1px solid rgba(79,195,255,.5);transition:.3s}
+.plabel:hover{background:#4fc3ff;color:#000}
+.marker{pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:opacity .4s}
+.marker img{width:64px;height:64px;object-fit:cover;border:2px solid #fff;border-radius:10px;box-shadow:0 0 18px #ff6ec7;transition:.35s}
+.marker:hover img{transform:scale(1.2);box-shadow:0 0 30px #ff6ec7}
+.marker span{margin-top:5px;font-size:12px;padding:2px 9px;background:#ff6ec7;border-radius:10px;white-space:nowrap}
+.marker .pin{width:2px;height:26px;background:linear-gradient(#ff6ec7,transparent)}
+#tip{position:fixed;z-index:6;pointer-events:none;padding:5px 12px;border-radius:6px;background:rgba(0,20,40,.85);border:1px solid #4fc3ff;font-size:13px;display:none}
+#box{position:fixed;inset:0;z-index:10;background:rgba(0,5,15,.75);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity 1.6s}
+#box.show{opacity:1;pointer-events:auto}
+#big{position:fixed;z-index:11;object-fit:cover;box-shadow:0 0 70px rgba(255,110,199,.45);pointer-events:none;display:none}
+#capEl{position:fixed;z-index:12;left:0;right:0;text-align:center;color:#ddd;letter-spacing:3px;opacity:0;transition:opacity 1s;pointer-events:none}
+#capEl.show{opacity:1}
+.nav{position:fixed;z-index:12;top:50%;transform:translateY(-50%);font-size:56px;color:#4fc3ff;cursor:pointer;padding:20px;user-select:none;opacity:0;pointer-events:none;transition:opacity 1s}
+#box.show~.nav{opacity:1;pointer-events:auto}
+.prev{left:5vw}.next{right:5vw}
+#closeBtn{position:fixed;z-index:12;top:24px;right:36px;font-size:38px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity 1s}
+#box.show~#closeBtn{opacity:1;pointer-events:auto}
+</style>
+</head>
+<body>
+<div class="title"><h1>星际相册</h1><p>SOLAR SYSTEM · MEMORIES ON EARTH</p></div>
+<div id="info">拖动旋转视角 · 滚轮缩放<br>点击行星或标签即可飞过去</div>
+<div class="btns">
+  <button id="bAll">太阳系全景</button><button id="bEarth">前往地球</button>  <button id="bRun">暂停公转</button>
+</div>
+<div id="tip"></div>
+<div id="box"></div><img id="big"><div id="capEl"></div>
+<span class="nav prev" id="prev">‹</span><span class="nav next" id="next">›</span><span id="closeBtn">×</span>
+<script src="countries.js"></script>
+<script type="importmap">
+{"imports":{
+ "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+ "three/examples/jsm/":"https://unpkg.com/three@0.160.0/examples/jsm/",
+ "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/",
+ "three-globe":"https://esm.sh/three-globe@2.31.0?external=three"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import ThreeGlobe from 'three-globe';
+
+const PHOTOS=[
+ {src:'02ef9750d8f01dcda06fd7cd068f2dc7.png',lat:37.87,lng:112.55,name:'中国 · 山西'},
+ {src:'9ca01512a9c638276ceb5845a9b5fdd9.png',lat:39.5,lng:-98.35,name:'美国'},
+ {src:'f92e7eecda38ab75b9ac987fe087f914.png',lat:-41.29,lng:174.78,name:'新西兰'}];
+const PLANETS=[
+ {n:'水星',r:30,d:900,s:4.1,c:['#8c8680','#a9a39b','#5e5a55']},
+ {n:'金星',r:58,d:1250,s:1.6,c:['#d9b26f','#e8cf98','#b88a4a'],b:1},
+ {n:'地球',r:100,d:1750,s:1,earth:1},
+ {n:'火星',r:52,d:2300,s:0.53,c:['#b5532a','#d4703c','#7a3216']},
+ {n:'木星',r:230,d:3400,s:0.084,c:['#c9a27e','#e8d6bc','#9c6b45','#f0e2cc'],b:1},
+ {n:'土星',r:195,d:4700,s:0.034,c:['#d8c08e','#efe0b8','#b39560'],b:1,ring:1,tilt:0.45},
+ {n:'天王星',r:120,d:5800,s:0.012,c:['#9fd8e0','#b9eef2','#7cc0cc'],b:1,tilt:1.4},
+ {n:'海王星',r:115,d:6700,s:0.006,c:['#3f62d6','#5b82f0','#2a45a8'],b:1}];
+const EARTH=PLANETS[2];
+
+const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+const css=new CSS2DRenderer();css.setSize(innerWidth,innerHeight);css.domElement.id='css';document.body.appendChild(css.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,1,200000);camera.position.set(0,14000,26000);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxDistance=40000;
+const ambient=new THREE.AmbientLight(0xffffff,0.22);scene.add(ambient);
+scene.add(new THREE.PointLight(0xfff2e0,2.6,0,0));
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function planetTex(cols,banded){const cv=document.createElement('canvas');cv.width=1024;cv.height=512;const x=cv.getContext('2d');
+ x.fillStyle=cols[0];x.fillRect(0,0,1024,512);
+ if(banded){let y=0;while(y<512){const h=6+Math.random()*30;x.globalAlpha=0.35+Math.random()*0.5;x.fillStyle=rnd(cols);x.fillRect(0,y,1024,h);y+=h;}}
+ for(let i=0;i<2500;i++){x.globalAlpha=Math.random()*0.15;x.fillStyle=rnd(cols);x.beginPath();
+  x.ellipse(Math.random()*1024,Math.random()*512,Math.random()*(banded?70:25)+1,Math.random()*(banded?6:25)+1,0,0,7);x.fill();}
+ const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;}
+function glowTex(c){const cv=document.createElement('canvas');cv.width=cv.height=256;const x=cv.getContext('2d');
+ const g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,`rgba(${c},1)`);g.addColorStop(0.25,`rgba(${c},.45)`);g.addColorStop(1,`rgba(${c},0)`);
+ x.fillStyle=g;x.fillRect(0,0,256,256);return new THREE.CanvasTexture(cv);}
+function points(n,fn,size,colorFn){const g=new THREE.BufferGeometry(),p=new Float32Array(n*3),c=new Float32Array(n*3);
+ for(let i=0;i<n;i++){const v=fn();p.set([v.x,v.y,v.z],i*3);const col=colorFn();c.set([col.r,col.g,col.b],i*3);}
+ g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));
+ return new THREE.Points(g,new THREE.PointsMaterial({size,vertexColors:true,transparent:true,depthWrite:false}));}
+// 星空
+scene.add(points(9000,()=>new THREE.Vector3().randomDirection().multiplyScalar(30000+Math.random()*40000),110,
+ ()=>new THREE.Color().setHSL(0.55+Math.random()*0.2,0.6,0.65+Math.random()*0.35)));
+// 小行星带
+const belt=points(4000,()=>{const a=Math.random()*7,r=2700+Math.random()*350;return new THREE.Vector3(Math.cos(a)*r,(Math.random()-.5)*80,Math.sin(a)*r)},9,
+ ()=>new THREE.Color().setHSL(0.08,0.2,0.4+Math.random()*0.3));scene.add(belt);
+// 太阳
+const sun=new THREE.Mesh(new THREE.SphereGeometry(380,64,64),new THREE.MeshBasicMaterial({map:planetTex(['#ffb338','#ffd56a','#ff7b1c','#fff1a8'])}));scene.add(sun);
+[[2600,'255,190,90',0.9],[5600,'255,120,40',0.35]].forEach(([s,c,o])=>{const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(c),blending:THREE.AdditiveBlending,transparent:true,opacity:o,depthWrite:false}));sp.scale.set(s,s,1);scene.add(sp);});
+// 地球（three-globe）
+const earthGlobe=new ThreeGlobe({animateIn:false})
+ .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+ .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+ .atmosphereColor('#6fc8ff').atmosphereAltitude(0.18)
+ .ringsData(PHOTOS).ringColor(()=>t=>`rgba(255,110,199,${1-t})`).ringMaxRadius(5).ringPropagationSpeed(2).ringRepeatPeriod(900)
+ .arcsData(PHOTOS.map((p,i)=>{const q=PHOTOS[(i+1)%3];return{startLat:p.lat,startLng:p.lng,endLat:q.lat,endLng:q.lng}}))
+ .arcColor(()=>['#ff6ec7','#4fc3ff']).arcDashLength(0.5).arcDashGap(1).arcDashAnimateTime(3000).arcStroke(0.6);
+const moonPivot=new THREE.Object3D();
+const moon=new THREE.Mesh(new THREE.SphereGeometry(27,32,32),new THREE.MeshPhongMaterial({map:planetTex(['#9a9a9a','#bdbdbd','#6d6d6d'])}));
+moon.position.x=270;moonPivot.add(moon);
+// 行星
+PLANETS.forEach(p=>{const h=new THREE.Object3D();scene.add(h);p.holder=h;p.angle=Math.random()*Math.PI*2;
+ const pts=[];for(let i=0;i<=256;i++){const a=i/256*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(a)*p.d,0,Math.sin(a)*p.d));}
+ scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x4fc3ff,transparent:true,opacity:0.2})));
+ if(p.earth){p.body=earthGlobe;h.add(earthGlobe,moonPivot);}
+ else{p.body=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,64),new THREE.MeshPhongMaterial({map:planetTex(p.c,p.b),shininess:5}));h.add(p.body);}
+ if(p.ring){const cv=document.createElement('canvas');cv.width=cv.height=512;const x=cv.getContext('2d');
+  for(let i=138;i<256;i++){const gap=i>196&&i<203;x.strokeStyle=`rgba(${215+Math.random()*30|0},${190+Math.random()*30|0},145,${gap?0.05:Math.random()*0.6+0.3})`;x.lineWidth=1.5;x.beginPath();x.arc(256,256,i,0,7);x.stroke();}
+  const ring=new THREE.Mesh(new THREE.RingGeometry(p.r*1.3,p.r*2.4,128),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),side:THREE.DoubleSide,transparent:true}));
+  ring.rotation.x=-Math.PI/2;h.add(ring);}
+ if(p.tilt)h.rotation.z=p.tilt;
+ const el=document.createElement('div');el.className='plabel';el.textContent=p.n;el.onclick=()=>focusPlanet(p);
+ const lab=new CSS2DObject(el);lab.position.set(0,p.r*(p.ring?1.6:1.3),0);lab.center.set(0.5,1);h.add(lab);p.label=el;});
+// 国家边界
+let hover=null;const PHOTO_ISO=['CN','US','NZ'];
+const cap=f=>f===hover?'rgba(79,195,255,.55)':PHOTO_ISO.includes(f.properties.ISO_A2)?'rgba(255,110,199,.22)':'rgba(0,0,0,0)';
+{const geo=window.COUNTRIES;
+ earthGlobe.polygonsData(geo.features.filter(f=>f.properties.ISO_A2!=='AQ')).polygonAltitude(0.006).polygonCapColor(cap)
+  .polygonSideColor(()=>'rgba(79,195,255,.12)').polygonStrokeColor(()=>'rgba(140,215,255,.5)').polygonsTransitionDuration(300);}
+const DN=new Intl.DisplayNames(['zh-CN'],{type:'region'});
+function zhName(q){const iso=q.ISO_A2!=='-99'?q.ISO_A2:q.ISO_A2_EH;try{return DN.of(iso)||q.NAME}catch(e){return q.NAME}}
+// 照片地点：粉色光点（点击打开照片）
+earthGlobe.pointsData(PHOTOS).pointColor(()=>'#ff6ec7').pointAltitude(0.03).pointRadius(1.2);
+// 镜头
+const wp=o=>o.getWorldPosition(new THREE.Vector3());
+let focus=null,fly=null,running=true;
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function flyTo(obj,camEnd,tgtEnd,dur=2500){focus=obj;controls.enabled=false;
+ fly={camEnd,tgtEnd,dur,t0:performance.now(),cam:camera.position.clone(),tgt:controls.target.clone()};
+ document.querySelectorAll('.btns button').forEach(b=>b.classList.remove('on'));}
+function overview(){flyTo(null,new THREE.Vector3(0,5500,10000),new THREE.Vector3());bAll.classList.add('on');
+ info.innerHTML='拖动旋转视角 · 滚轮缩放<br>点击行星或标签即可飞过去';}
+function focusPlanet(p){const c=wp(p.holder),d=camera.position.clone().sub(c);d.y=Math.abs(d.y)+1;d.normalize();
+ flyTo(p,c.clone().add(d.multiplyScalar(p.r*(p.ring?6:3.5))),c);if(p.earth)bEarth.classList.add('on');
+ info.innerHTML=`<b>${p.n}</b><br>${p.earth?'拖动旋转地球，悬停查看国家<br>粉色光点处有照片，点击打开':'点击「太阳系全景」返回'}`;}
+bAll.onclick=overview;bEarth.onclick=()=>focusPlanet(EARTH);
+bRun.onclick=()=>{running=!running;bRun.textContent=running?'暂停公转':'继续公转';};
+// 悬停国家
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+function setHover(f){if(f===hover)return;hover=f;tip.style.display=f?'block':'none';
+ if(earthGlobe.polygonsData().length){earthGlobe.polygonAltitude(x=>x===f?0.035:0.006).polygonCapColor(cap);}
+ if(f){const q=f.properties,zh=zhName(q);tip.textContent=zh;
+  info.innerHTML=`<b>${zh}</b><br>${q.NAME} · ${q.CONTINENT||''}<br>人口约 ${(q.POP_EST/1e6).toFixed(1)} 百万${PHOTO_ISO.includes(q.ISO_A2)?'<br><span style="color:#ff6ec7">📷 这里有照片</span>':''}`;}}
+function pick(e){mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,camera);}
+renderer.domElement.addEventListener('pointermove',e=>{tip.style.left=e.clientX+16+'px';tip.style.top=e.clientY+16+'px';
+ if(focus!==EARTH||fly)return setHover(null);pick(e);let found=null;
+ for(const h of ray.intersectObject(earthGlobe,true)){if(h.object.material===earthGlobe.globeMaterial())break;
+  let o=h.object;while(o&&!o.__globeObjType)o=o.parent;if(o&&o.__globeObjType==='polygon'){const d=o.__data;found=(d&&d.data)||d;break;}}
+ setHover(found&&found.properties?found:null);});
+let down=null;renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5||fly)return;pick(e);
+ if(focus===EARTH){for(const h of ray.intersectObject(earthGlobe,true)){if(h.object.material===earthGlobe.globeMaterial())break;
+  let o=h.object;while(o&&!o.__globeObjType)o=o.parent;if(o&&o.__globeObjType==='point'){const d=o.__data,pt=(d&&d.data)||d;const i=PHOTOS.indexOf(pt);if(i>=0)return openPhoto(i,e.clientX,e.clientY);}}return;}
+ const hit=ray.intersectObjects(PLANETS.map(p=>p.body),true)[0];if(!hit)return;
+ const p=PLANETS.find(p=>{let o=hit.object;while(o){if(o===p.holder)return true;o=o.parent;}});if(p&&p!==focus)focusPlanet(p);});
+// 照片：从点击处缓慢推进放大
+let cur=-1,from=null;const SLOW='all 2.4s cubic-bezier(.22,1,.36,1)';
+const dot=(x,y)=>({left:x-20+'px',top:y-20+'px',width:'40px',height:'40px',borderRadius:'50%'});
+function fitRect(){const w=big.naturalWidth||4,h=big.naturalHeight||3,s=Math.min(Math.min(innerWidth*0.55,860)/w,innerHeight*0.58/h),W=w*s,H=h*s;
+ const top=(innerHeight-H)/2-20;capEl.style.top=top+H+22+'px';
+ return{left:(innerWidth-W)/2+'px',top:top+'px',width:W+'px',height:H+'px',borderRadius:'16px'};}
+function setCap(){capEl.textContent=`${PHOTOS[cur].name} · ${cur+1} / ${PHOTOS.length}`;}
+function openPhoto(i,x,y){cur=i;from=dot(x,y);
+ big.style.transition='none';Object.assign(big.style,from,{display:'block',opacity:1,transform:'scale(1)'});big.src=PHOTOS[i].src;
+ box.classList.add('show');capEl.classList.remove('show');setCap();
+ const go=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{big.style.transition=SLOW;Object.assign(big.style,fitRect());setTimeout(()=>capEl.classList.add('show'),1200);}));
+ big.complete?go():big.onload=()=>{big.onload=null;go();};}
+function closePhoto(){if(cur<0)return;capEl.classList.remove('show');box.classList.remove('show');
+ big.style.transition='all 1.6s cubic-bezier(.65,0,.35,1)';Object.assign(big.style,from,{opacity:0});
+ setTimeout(()=>{if(cur<0)big.style.display='none';},1600);cur=-1;}
+function step(d){if(cur<0)return;const n=(cur+d+PHOTOS.length)%PHOTOS.length;cur=n;
+ big.style.transition='opacity .6s, transform .6s';big.style.opacity=0;big.style.transform='scale(.92)';capEl.classList.remove('show');
+ setTimeout(()=>{big.onload=()=>{big.onload=null;Object.assign(big.style,fitRect());setCap();
+  big.style.transition='opacity 1.4s, transform 1.4s cubic-bezier(.22,1,.36,1)';big.style.opacity=1;big.style.transform='scale(1)';capEl.classList.add('show');};big.src=PHOTOS[n].src;},600);}
+box.onclick=closePhoto;closeBtn.onclick=closePhoto;prev.onclick=()=>step(-1);next.onclick=()=>step(1);
+addEventListener('keydown',e=>{if(e.key==='Escape')closePhoto();if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);css.setSize(innerWidth,innerHeight);
+ if(cur>=0){big.style.transition='none';Object.assign(big.style,fitRect());}});
+// 主循环
+const clock=new THREE.Clock();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0.05);
+ sun.rotation.y+=dt*0.04;if(running)belt.rotation.y+=dt*0.01;moonPivot.rotation.y+=dt*0.5;
+ PLANETS.forEach(p=>{if(running&&p!==focus)p.angle+=p.s*dt*0.12;p.holder.position.set(Math.cos(p.angle)*p.d,0,-Math.sin(p.angle)*p.d);
+  if(!p.earth)p.body.rotation.y+=dt*0.25;});
+ if(focus!==EARTH)earthGlobe.rotation.y+=dt*0.1;
+ ambient.intensity+=((focus===EARTH?1.6:0.22)-ambient.intensity)*0.04;
+ if(fly){const k=ease(Math.min((performance.now()-fly.t0)/fly.dur,1));
+  camera.position.lerpVectors(fly.cam,fly.camEnd,k);controls.target.lerpVectors(fly.tgt,fly.tgtEnd,k);camera.lookAt(controls.target);
+  if(k>=1){fly=null;controls.enabled=true;controls.minDistance=focus?focus.r*1.3:500;}}
+ else controls.update();
+ renderer.render(scene,camera);css.render(scene,camera);}
+loop();overview();
+
+</script>
+</body>
+</html>
